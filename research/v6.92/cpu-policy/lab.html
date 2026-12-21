@@ -1,0 +1,103 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>ZANT · 动态取证与决策</title>
+<style>
+body{margin:0;background:#edf3f4;color:#15344a;font:15px/1.6 system-ui}header{background:#09283c;color:white;padding:15px 4%;font-size:19px}main{display:grid;grid-template-columns: minmax(310px,35%) 1fr;gap:16px;padding:16px 3%}article{background:white;border-radius:14px;padding:18px;min-width:0;overflow-wrap:anywhere}button,a{background:#006761;color:white;padding:9px 13px;border:0;border-radius:7px;cursor:pointer;margin:3px;text-decoration:none;font-size:14px}input,textarea,select{width:100%;box-sizing:border-box;border:1px solid #abc1c8;border-radius:5px;padding:7px;font:14px/1.5 system-ui}small{color:#506779}label,summary{display:block;font-weight:bold;margin-top:10px}summary{cursor:pointer;color:#006761}summary:before{content:'＋ '}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;border-bottom:1px solid #ddd;padding:7px}th,#msg{background:#e0f3ec}#msg{padding:10px;font-weight:bold}h2{font-size:19px;margin:8px 0}h3{margin-bottom:6px;color:#006761}pre{white-space:pre-wrap} @media(max-width:850px){main{display:block}}@media print{header,article:first-child,button,select{display:none}main{display:block}}
+@media print{button,input,summary:before{display:none}tr,h3{break-inside:avoid}h3{break-after:avoid}body{font-size:12px}} </style>
+<header>ZANT / v6.92　动态取证与决策　 <a target="_blank" rel="noopener" href="?policy">多阶段决策</a></header>
+<main><article><b>01　声明业务问题</b><br><small>仅限离线合成研究。文字用于说明，计算只使用下方结构化输入。修改前提时请同步修改预测或损失。</small>
+<div id="fields"></div><button id="go">按编辑区开新预演（重置费用）</button><button id="reset">填入示例</button>
+<p id="msg" role="alert">正在连接…</p>
+<b>02　历史与复核</b><select id="hist"></select><button id="restore">仅复制初始参数</button><button id="save">下载复算记录</button>
+<small>关闭页面前请下载。以下只接受本页导出的记录，复算后替换页面历史。</small><input id="load" type="file" accept=".json">
+</article><article><div id="out"></div><button onclick="document.querySelectorAll('details').forEach(x=>x.open=true);window.print()">打印 / 保存 PDF</button></article></main>
+<script>
+const $=x=>document.getElementById(x),add=(p,t,v)=>{let x=document.createElement(t);x.textContent=v??'';p.append(x);return x},box=$('out')
+let historyList=[],sample,locked=false
+const note=(s,b=false)=>{$('msg').textContent=s;$('msg').style.background=b?'#ffdfd3':'#e0f3ec'}
+async function api(payload){let r=await fetch(location.pathname,{method:'POST',body:JSON.stringify({q:'研究',...payload})});if(!r.ok)throw Error('本机服务异常或输入过大');let v=await r.json();if(v.error)throw Error(v.error);return v}
+function fill(d){for(let k in sample)$(k).value=d[k]??'0';note('编辑区已更新，点击计算生成新版本')}
+function table(p,heads,rows){let t=add(p,'table');for(let [i,row] of [heads,...rows].entries()){let tr=add(t,'tr');for(let v of row)add(tr,i?'td':'th',Array.isArray(v)?v.join('、')||'无':v??'暂停')}}
+function canon(o){return JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(t=>[t,v[t]])):v)}
+function panel(v,i){
+let r=v.result,s=r.会话
+if(!s)return
+add(box,'h3','连续取证　余额 '+s.余额+'　已付 '+s.已付+'　还允许失败 '+s.余失败+' 次')
+if(s.账本.length)table(box,['来源','根','回答','费用','余额'],s.账本)
+if(r.动态限制)add(box,'p',r.动态限制)
+for(let [g,z] of Object.entries(r.动态||{})){
+add(box,'h3',(g==='行动'?'保证共同最优':'保证辨清候选')+' · '+(z.费用===null?'不能保证':z.首问===null?'已达到':'最坏费用 '+z.费用+(z.可覆盖?'，预算足够':'，预算不足')))
+if(z.首问!==null){
+add(box,'b','首问 '+s.来源[z.首问][0]+' · 费用 '+s.来源[z.首问][2])
+table(box,['若回答','可保留','还需费用','后续'],Object.entries(z.分支).map(([a,b])=>[a,...b]))}}
+add(box,'small','动态方案按最坏路径费用最小选首问，包含失败；下方固定组合不计未来失败。手动试问不保证达标。撤回整根不退款。')
+if(i!==historyList.length-1){add(box,'p','历史只读，请返回最新版本继续。');return}
+let status=add(box,'p','基于已保存版本操作，编辑区修改须另开预演。')
+function button(t,j,x){let btn=add(box,'button',t);btn.onclick=()=>guard(async()=>{
+if(historyList.at(-1)!==v||historyList.length>=30)return alert('非当前版本或已达30版')
+let d={...v.input},seq=JSON.parse(d.轨迹);seq.push([j,x]);d.轨迹=JSON.stringify(seq)
+try{let next=await api({d,prev:v.hash});historyList.push(next);refresh();note('已记录 '+s.来源[j][0]+' '+x)}catch(err){alert(err.message)}
+})}
+for(let j of s.可问){
+let row=s.来源[j];add(box,'b',row[0]+' · 费用 '+row[2]+' ')
+if(+row[2]<=s.余额&&r.保留.length){for(let x of ['0','1'])button('回答 '+x,j,x);if(s.余失败)button('未获得回答',j,'失败')}
+else add(box,'small','暂停 · 请核对余额或冲突')
+add(box,'br')}
+for(let j of s.可撤)button('撤回 '+s.来源[j][0],j,'撤回')
+let q=add(box,'input');q.placeholder='为什么变了 / 反例 晚班 / 来源 H1 / 如果失败'
+let answer=add(box,'pre')
+function ask(t){
+let [cmd,...args]=t.trim().split(/ +/),key=args.join(' '),o=''
+if(cmd==='为什么变了'&&i){
+let last=historyList[i-1],prior=last.result
+let same=Object.keys(v.input).every(k=>k==='轨迹'||v.input[k]===last.input[k])
+o=same&&s.账本.length?'本轮 '+s.账本.at(-1).join(' / ')+'（来源、根、结果、费用、余额）':'独立预演，仅并列比较。'
+o+=' 保留 '+prior.保留+' → '+r.保留+'，共同最优 '+(prior.共同最优?.join()||'未建立')+' → '+(r.共同最优?.join()||'未建立')
+}else if(cmd==='反例'&&r.保留.length&&Object.hasOwn(r.最大遗憾,key)){
+o=r.保留.filter(k=>!r.逐候选最优[k].includes(key)).map(k=>k+' '+r.解释[k]+'，遗憾 '+r.逐项遗憾[key][k]).join('\n')||'声明候选内没有反例'
+}else if(cmd==='来源'&&Object.hasOwn(r.逐候选不符根,key))o='与 '+key+' 不符的来源根 '+(r.逐候选不符根[key].join()||'无')+'，允许 '+v.input.误报+' 个错误根。'
+else if(cmd==='如果失败')o=Object.entries(r.动态||{}).map(([g,z])=>g+' '+(z.分支.失败?'首问失败后 '+z.分支.失败[2]+'，还需 '+z.分支.失败[1]:'无可展示的保证失败分支')).join('\n')
+answer.textContent=o||'请检查指令、版本和名称，未改动证据。'}
+add(box,'button','追问').onclick=()=>ask(q.value)
+for(let t of ['为什么变了','如果失败',...Object.keys(r.最大遗憾||{}).map(x=>'反例 '+x)])add(box,'button',t).onclick=()=>ask(t)
+}
+
+function draw(){
+let i=+$('hist').value,v=historyList[i];if(!v)return
+let d=v.input,r=v.result;box.replaceChildren()
+add(box,'small','快照 '+(i+1)+' · 仅对声明候选有效 · 不授予现实行动资格')
+add(box,'h2',d.标题+'　｜　'+r.状态)
+add(box,'p','前提　'+d.前提+'　记录　'+d.观察)
+add(box,'b','保留 '+(r.保留.join('、')||'无')+'　共同最优 '+(r.共同最优?.join('、')||'未建立'))
+if(i){let prev=historyList[i-1];add(box,'p','与前版相比，修改了 '+(Object.keys(d).filter(k=>d[k]!==prev.input[k]).join('、')||'无字段')+'。前版保留 '+prev.result.保留+'，共同最优 '+(prev.result.共同最优?.join('、')||'未建立')+'。不同输入只并列展示。')}
+panel(v,i);add(box,'h3','为何保留或排除？')
+table(box,['解释','不符根 / 上限 '+d.误报,'判定','最优选项'],Object.keys(r.解释).map(k=>[k+' '+r.解释[k],r.逐候选不符根[k],r.保留.includes(k)?'保留':'超限排除',r.逐候选最优?.[k]]))
+if(r.最大遗憾){
+add(box,'h3','行动对照 · 损失越低越好')
+add(box,'p','最小最大遗憾选项 '+r.最小最大遗憾选项.join('、')+'。遗憾等于该项损失减去同一候选下最低损失。')
+table(box,['方案',...r.保留,'最大遗憾'],Object.keys(r.最大遗憾).map(t=>[t,...r.保留.map(k=>r.逐项遗憾[t][k]),r.最大遗憾[t]]))
+add(box,'h3','成本变化到哪里会反转？')
+add(box,'small','每次只调整一个选项。表中为该项仍能最优的附加成本上限，等于上限时并列，负数表示至少要降本。')
+table(box,['方案',...r.保留],Object.entries(r.各选项仍最优的附加成本上限).map(([t,o])=>[t,...r.保留.map(k=>o[k])]))
+for(let goal of ['确定共同最优','辨清候选']){
+let z=r[goal];add(box,'h3',goal+' · 固定组合最低费用')
+if(typeof z==='string'){add(box,'p',z);continue}
+add(box,'p',(z.查验.join(' + ')||'无需新增')+'　费用 '+z.费用+' / 预算 '+d.预算+(z.预算足够?'　可覆盖':'　预算不足'))
+let det=add(box,'details');add(det,'summary','查看全部可行回答（按查验顺序）')
+table(det,['回答','保留','共同最优'],Object.entries(z.分支).map(([s,g])=>[s,...g]))}
+}
+add(box,'h3','如果来源有误或被撤回？')
+table(box,['条件','保留','共同最优'],Object.entries(r.条件对照).map(([k,v])=>[k,v.保留,v.共同最优]))
+add(box,'p','假定各根按声明区分，所有待查来源均返回二元值，错误根总数不超过上限。费用只计未来查询。固定组合未计失败，全程不估计概率或池外解释。')
+let det=add(box,'details');add(det,'summary','版本输入与摘要');add(det,'pre',JSON.stringify(d,null,2)+'\n'+v.hash)
+}
+function refresh(){let h=$('hist');h.replaceChildren();historyList.forEach((v,i)=>add(h,'option',(i+1)+' · '+v.input.标题).value=i);h.value=historyList.length-1;draw()}
+async function guard(fn){if(locked)return;locked=true;try{await fn()}catch(e){note(e.message,true)}finally{locked=false}}
+async function compute(){if(historyList.length>=30)throw Error('已达30版，请下载记录');let d=Object.fromEntries(Object.keys(sample).map(k=>[k,$(k).value]));d.轨迹='[]';let v=await api({d,prev:historyList.at(-1)?.hash||''});historyList.push(v);refresh();note('已生成版本 '+historyList.length+'，仅保存在本页内存')}
+$('hist').onchange=draw
+$('go').onclick=()=>guard(compute)
+$('restore').onclick=()=>fill(historyList[+$('hist').value].input)
+$('reset').onclick=()=>fill(sample)
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(historyList)]));a.download='ZANT_REPLAY.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('load').onchange=()=>guard(async()=>{let f=$('load').files[0];if(!f)return;if(f.size>8000000)throw Error('记录过大');let l=JSON.parse(await f.text());if(!Array.isArray(l)||!l.length||l.length>30)throw Error('无效版本数');let prev='',verified=[];for(let item of l){let x=await api({d:item.input,prev});if(canon(x)!==canon(item))throw Error('复算不符，原历史未改变');verified.push(x);prev=x.hash}
+if(!confirm('复算一致。替换当前页面历史？'))return;historyList=verified;refresh();fill(verified.at(-1).input);note('逐版复算一致 '+l.length+' 版。未验证签发身份')})
+guard(async()=>{sample=await api({});sample.失败上限='0';for(let k in sample){let p=$('fields');add(p,'label',k);let hint={失败上限:'0–2 次，失败照付且整根停用',选项:'用 | 分隔，按列对应损失',候选:'每行 编号 | 解释 | 各来源预测位 | 整数损失（英文逗号分隔）',来源:'每行 编号 | 来源根 | 新取证费 | 回答。? 待查，0 或 1 已知，撤 停用。同根只计一次。',误报:'允许错误根数 0–2',预算:'仅限新增取证，整数 0–9999'}[k];if(hint)add(p,'small',hint);let x=add(p,['候选','来源','观察','前提'].includes(k)?'textarea':'input');x.id=k;x.rows=['候选','来源'].includes(k)?5:2;x.oninput=()=>note('编辑中，右侧仍为已保存版本')};fill(sample);await compute()})
+</script></html>

@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZANT · 跨期经济与取证研究台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#162f41;font:14px/1.65 system-ui}header{background:#102e42;color:white;display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:14px 3%}header b{font-size:18px;margin-right:auto}a{color:#b4ede0}main{max-width:1530px;margin:18px auto;padding:0 2%;display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px}article,aside{background:white;border:1px solid #dae2e6;border-radius:14px;padding:20px;min-width:0;overflow-wrap:anywhere}aside{align-self:start}button,input,select,textarea{font:inherit;border:1px solid #bfd0d8;border-radius:7px;padding:6px 10px;background:white;color:#15415a;max-width:100%}button{cursor:pointer;margin:3px}button:hover{background:#d8f1ec}button.primary{background:#006b61;color:white;border-color:#006b61}button:disabled{opacity:.5;cursor:default}input,select,textarea{width:100%}textarea{font-size:13px;resize:vertical}small{display:block;color:#536c77}label,summary{display:block;font-weight:bold;margin:10px 0 4px}summary{cursor:pointer;color:#00695e}summary:before{content:'＋ '}h2{margin:4px 0;font-size:21px}h3{margin:20px 0 6px;border-top:1px solid #e1e9ec;padding-top:12px;font-size:16px}p{margin:6px 0}.cards{display:flex;gap:8px;flex-wrap:wrap}.cards div{background:#e0f3ee;border-radius:10px;padding:12px;flex:1;min-width:130px}.cards b{display:block;font-size:18px;color:#00675f}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 6px;text-align:left;border-bottom:1px solid #e2eaed}th{background:#eef4f7}#status,.warn{padding:10px;border-radius:6px;background:#fff0db;color:#803909}#status{position:sticky;top:0;z-index:2}pre{white-space:pre-wrap;font:inherit}meter{width:100%;accent-color:#087e72}#qa{background:#eef6fa;border-radius:8px;padding:10px} @media(max-width:900px){main{display:block}table{font-size:12px}}
+@page{size:A4;margin:14mm} @media print{header,aside,button,input,select,summary:before,.edit,#status{display:none!important}body,article,main{display:block;background:white;margin:0;padding:0;border:none;font-size:10pt}tr,.cards{break-inside:avoid}h3,summary{break-after:avoid}table{font-size:9pt}details{display:block}article{overflow:visible}p{orphans:2;widows:2}}
+</style>
+<header><b>ZANT　/　6.92　 跨期经济与取证研究台</b><a target="_blank" rel="noopener" href="?economy">二维经济版</a><a target="_blank" rel="noopener" href="?multi">多维取证</a><a target="_blank" rel="noopener" href="?binary">二元动态版</a><a target="_blank" rel="noopener" href="?policy">多阶段决策</a><button id="save">保存复算包</button><button id="print">打印报告</button></header>
+<main><aside><b>合成业务 · 研究副本</b><select id="samples"></select><button id="new">载入示例并新建</button><button id="demo" class="primary">一键连续演示</button>
+<small>演示在同一起点模拟首期回款 ≤20 与 ≥20 两条路径，再撤回后一条。可在历史中对照。</small>
+<details><summary>自定义业务与假设</summary><div id="fields"></div><button class="primary" id="create">按编辑区新建 · 独立起点</button></details>
+<label>历史快照与分支</label><select id="hist"></select><button id="copy">复制初始声明到编辑区</button>
+<small>在历史快照上回答将创建分支。最多 30 版，关闭网页前保存。下方仅接受本版 JSON，全部复算一致后替换。</small>
+<input type="file" id="load" accept=".json"><button id="check">复算全部版本</button><p id="status" role="alert">正在加载…</p>
+</aside><article><div id="out"></div><div class="edit"><h3>限定追问</h3><input id="question" placeholder="先查什么 / 反例 前期复核 / 为什么变了 / 如果撤回 银行"><button id="ask">追问</button></div><pre id="qa"></pre></article></main>
+<script>
+const $=id=>document.getElementById(id),out=$('out'),arr=x=>x?.length?x.join('、'):'无',mk=(p,t,s)=>{let n=document.createElement(t);n.textContent=s??'';p.append(n);return n}
+const text=s=>mk(out,'p',s),title=s=>mk(out,'h3',s),hint=s=>mk(out,'small',s)
+function table(p,h,rows){let t=mk(p,'table');[h,...rows].forEach((row,i)=>{let tr=mk(t,'tr');for(let v of row)mk(tr,i?'td':'th',Array.isArray(v)?arr(v):v)})}
+function btn(p,s,f){let el=mk(p,'button',s);el.onclick=()=>guard(f);return el}
+let examples=[],list=[],index=0,busy=false
+function status(s,err=false){$('status').textContent=s;$('status').style.background=err?'#ffe0d7':'#e1f3ec';if(err)alert(s)}
+async function guard(f){if(busy)return;busy=true;try{await f()}catch(e){status(e.message,true)}finally{busy=false}}
+async function api(info){let r=await fetch(location.pathname,{method:'POST',body:JSON.stringify({q:'跨期',...info})});if(!r.ok)throw Error('请检查本机服务或输入长度');let x=await r.json();if(x.error)throw Error(x.error);return x}
+function fill(d){for(let k in d)$('f'+k).value=d[k]}
+async function push(data,events=[],parent=-1){
+if(list.length>=30)throw Error('已达到30版，请保存记录')
+let x=await api({data,events,parent,prev:parent<0?'':list[parent].sha256})
+list.push(x);index=list.length-1;show();status('已保存快照 '+(index+1)+' · 仅在页面内存')}
+function change(key,x){let v=list[index];return push(v.data,[...v.events,[key,x]],index)}
+function show(){
+$('hist').replaceChildren();list.forEach((x,j)=>mk($('hist'),'option',(j+1)+' · '+x.data.标题+' / '+x.events.length+'步').value=j);$('hist').value=index
+out.replaceChildren();$('qa').textContent=''
+let v=list[index],d=v.data,r=v.result
+hint('ZANT v6.92　/　合成研究　/　快照 '+(index+1)+(v.parent<0?' · 独立起点':' · 来自 '+(v.parent+1)))
+mk(out,'h2',d.标题);text(d.说明)
+if(v.parent>=0)text(why())
+text('已付 '+r.paid+'　剩余预算 '+r.left+'　已撤回 '+arr(r.off))
+if(r.ledger.length)table(out,['操作对象','变化','累计付费','余额'],r.ledger)
+if(!r.vertices.length){
+text('当前条件冲突，暂停比较。恢复可行性的最少撤回组合为 '+r.repairs.map(x=>x.join(' + ')).join(' 或 ')+'。仅作预览，未改动输入。').className='warn'
+}else{
+let cards=mk(out,'div');cards.className='cards'
+for(let [k,val] of [['累计回款',r.total],['累计核销',r.write],['共同最优',arr(r.common)],['最小最大遗憾',r.worst]]){let c=mk(cards,'div');mk(c,'small',k);mk(c,'b',val)}
+title('01　跨期核算与区间')
+table(out,['期间','期初','新增','期末','减少额','回款区间','核销区间'],r.periods)
+hint('期初 + 新增 − 期末 = 回款 + 核销。下期承接本期期末。累计区间按联合约束计算，不能简单相加各期端点。')
+let num=s=>{let [a,b]=s.split('/');return Number(a)/Number(b||1)},cap=Math.max(1,...r.periods.map(t=>num(t[4])))
+for(let t of r.periods){
+let [a,b]=t[5].split(', ').map(num);let label=text(t[0]+'　回款 ['+t[5]+']')
+let track=mk(out,'div');track.style.cssText='height:10px;background:#e5eef0;position:relative;margin:4px 0 8px'
+let bar=mk(track,'div');bar.style.cssText='position:absolute;height:10px;background:#05766a;left:'+100*a/cap+'%;width:'+100*(b-a)/cap+'%;min-width:2px;print-color-adjust:exact'}
+hint('统一横轴 0 至 '+cap+'。数值按期间顺序排列，分数为精确值。')
+title('02　竞争解释与可区分性')
+table(out,['节奏解释','在可行域内','回款示例'],r.claims)
+if(r.pairs.length)table(out,['解释甲','解释乙','交集','可单独区分的剩余测试'],r.pairs)
+hint('只列能把两组预测严格分到阈值两侧的测试，未筛预算。没有单项区分测试不代表机制相同。解释不参与收缩可行域。')
+title('03　行动稳健性与反例')
+table(out,['教学方案','最大遗憾','反例回款向量','对照','成本余量'],r.table)
+hint('损失越低越好。遗憾为该点损失减最低损失。成本余量为保持全域最优时可增加的最大常数，负值为需降本。')
+for(let [k] of r.table)btn(out,'反例 '+k,()=>ask('反例 '+k))
+title('04　下一份证据的价值')
+hint('按可负担性、单次最坏净改善排序。净改善 = 当前最小最大遗憾 − 最差回答下的最小最大遗憾 − 费用。假设费用与损失同为教学分，回答可靠。等号兼容两侧。非正值表示没有严格净改善。')
+if(!r.tests.length)text('测试均已使用。')
+for(let z of r.tests){
+let p=text(z.key+'　阈值 '+z.threshold+'　费用 '+z.cost+'　改善 '+z.gain+'　净改善 '+z.net+(z.afford?'':'　预算不足'));p.style.fontWeight='bold'
+table(out,['回答','累计回款','共同最优','剩余遗憾'],z.branches)
+for(let [op] of z.branches)btn(out,'模拟 '+z.key+' '+op+z.threshold,()=>change(z.key,op)).disabled=!z.afford}
+}
+title('05　条件依赖与修正预览')
+table(out,['组','预览','结果','累计回款','共同最优'],r.change)
+for(let [k,op] of r.change)btn(out,op+' '+k,()=>change(k,op))
+hint('撤回不退款。已使用测试只能恢复原回答。模拟另一结果请回到原快照另开分支。')
+let det=mk(out,'details');mk(det,'summary','原始输入、联合顶点与摘要');mk(det,'pre',Object.entries(d).map(([k,s])=>k+'　'+s).join('\n')+'\n联合回款顶点\n'+r.vertices.join('\n')+'\nSHA-256 '+v.sha256)
+hint('不验证来源真实性或认定现实经济机制。只读追问不写入复算包。')
+}
+function why(){let v=list[index];if(v.parent<0)return '独立起点。'
+let a=list[v.parent].result,b=v.result
+return v.events.at(-1).join(' ')+' 后，累计回款从 '+(a.total||'冲突')+' 到 '+(b.total||'冲突')+'，共同最优从 '+arr(a.common)+' 到 '+arr(b.common)+'，最小最大遗憾从 '+(a.worst??'暂停')+' 到 '+(b.worst??'暂停')}
+function ask(q){let r=list[index].result,ans=''
+if(q==='为什么变了')ans=why()
+if(q==='先查什么')ans=!r.vertices.length?'先核对冲突':r.tests.some(z=>z.afford&&Number(z.net.split('/')[0])>0)?'按单步最坏净改善，优先 '+r.tests[0].key:'没有可负担且严格改善的剩余测试'
+for(let [k,op,s,b,h] of r.change)if(q==='如果'+op+' '+k)ans=s+'，累计回款 '+b+'，共同最优 '+arr(h)
+for(let [k,w,x,j] of r.table)if(q==='反例 '+k)ans=w==='0'?'可行域内没有严格更优的反例':'回款为 ('+x+') 时，'+j+' 比 '+k+' 少损失 '+w
+$('qa').textContent=q+'\n'+(ans||'请检查指令和名称。')+'\n'+$('qa').textContent;$('qa').scrollIntoView({block:'nearest'})}
+$('ask').onclick=()=>ask($('question').value.trim())
+
+$('question').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ask').onclick()}
+$('hist').onchange=()=>{if(busy)return;index=+$('hist').value;show()}
+$('new').onclick=()=>guard(async()=>{let d=examples[+$('samples').value];fill(d);await push(d)})
+$('create').onclick=()=>guard(()=>push(Object.fromEntries(Object.keys(examples[0]).map(k=>[k,$('f'+k).value]))))
+$('copy').onclick=()=>{fill(list[index].data);status('已复制，修改后需按编辑区新建')}
+$('demo').onclick=()=>guard(async()=>{if(list.length>26)throw Error('需4个位置');fill(examples[0]);await push(examples[0]);let start=index;await change('首期阈值','≤');index=start;await change('首期阈值','≥');await change('首期阈值','撤回')})
+$('print').onclick=()=>{document.querySelectorAll('article details').forEach(x=>x.open=true);window.print()}
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(list)]));a.download='ZANT_CROSS_REPLAY.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(t=>[t,v[t]])):v)
+async function verify(l){
+if(!Array.isArray(l)||!l.length||l.length>30)throw Error('版本数无效')
+let verified=[]
+for(let v of l){let {data,events,parent}=v,p=verified[parent]
+if(!Number.isInteger(parent)||(parent===-1?events.length!==0:!p||canon(data)!==canon(p.data)||events.length!==p.events.length+1||canon(events.slice(0,-1))!==canon(p.events)))throw Error('分支链异常')
+let x=await api({data,events,parent,prev:p?.sha256||''})
+if(canon(v)!==canon(x))throw Error('第 '+(verified.length+1)+' 版复算不符，原历史未变')
+verified.push(x)}
+status('逐版复算一致 '+l.length+' 版。未验证签发身份。');return verified}
+$('check').onclick=()=>guard(()=>verify(list))
+$('load').onchange=()=>guard(async()=>{let f=$('load').files[0];if(!f)return;if(f.size>8000000)throw Error('文件过大')
+let l=await verify(JSON.parse(await f.text()));if(!confirm('复算通过，替换本页全部历史？'))return
+list=l;index=l.length-1;fill(l[index].data);show()})
+guard(async()=>{examples=await api({});examples.forEach((d,i)=>mk($('samples'),'option',d.标题).value=i);$('samples').value=0
+for(let k in examples[0]){let p=$('fields');mk(p,'label',k);let h={期间:'名称|期初|新增|期末，按时间顺序，2–4期',约束:'编号|来源组|系数|下限|上限，同组联动',解释:'名称|系数|下限|上限',方案:'名称|系数|常数。损失越低越好',补证:'名称|系数|阈值|费用。按期回款乘系数后求和',说明:'所有系数按期间顺序，用英文逗号分隔。文字仅作说明。'}[k];if(h)mk(p,'small',h)
+let x=mk(p,['标题','预算'].includes(k)?'input':'textarea');x.id='f'+k;x.rows=4}
+fill(examples[0]);await push(examples[0])})
+</script></html>
