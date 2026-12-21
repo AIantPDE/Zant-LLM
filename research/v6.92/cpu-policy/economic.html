@@ -1,0 +1,109 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZANT · 经济条件与决策研究台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#162f41;font:14px/1.65 system-ui}header{background:#102e42;color:white;display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:14px 3%}header b{font-size:18px;margin-right:auto}a{color:#b4ede0}main{max-width:1530px;margin:18px auto;padding:0 2%;display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px}article,aside{background:white;border:1px solid #dae2e6;border-radius:14px;padding:20px;min-width:0;overflow-wrap:anywhere}aside{align-self:start}button,input,select,textarea{font:inherit;border:1px solid #bfd0d8;border-radius:7px;padding:6px 10px;background:white;color:#15415a;max-width:100%}button{cursor:pointer;margin:3px}button:hover{background:#d8f1ec}button.primary{background:#006b61;color:white;border-color:#006b61}button:disabled{opacity:.5;cursor:default}input,select,textarea{width:100%}textarea{font-size:13px;resize:vertical}small{display:block;color:#536c77}label,summary{display:block;font-weight:bold;margin:10px 0 4px}summary{cursor:pointer;color:#00695e}summary:before{content:'＋ '}h2{margin:4px 0;font-size:21px}h3{margin:20px 0 6px;border-top:1px solid #e1e9ec;padding-top:12px;font-size:16px}p{margin:6px 0}.cards{display:flex;gap:8px;flex-wrap:wrap}.cards div{background:#e0f3ee;border-radius:10px;padding:12px;flex:1;min-width:130px}.cards b{display:block;font-size:18px;color:#00675f}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 6px;text-align:left;border-bottom:1px solid #e2eaed}th{background:#eef4f7}#status,.warn{padding:10px;border-radius:6px;background:#fff0db;color:#803909}#status{position:sticky;top:0;z-index:2}pre{white-space:pre-wrap;font:inherit}meter{width:100%;accent-color:#087e72}#qa{background:#eef6fa;border-radius:8px;padding:10px} @media(max-width:900px){main{display:block}table{font-size:12px}}
+@page{size:A4;margin:14mm} @media print{header,aside,button,input,select,summary:before,.edit,#status{display:none!important}body,article,main{display:block;background:white;margin:0;padding:0;border:none;font-size:10pt}tr,.cards{break-inside:avoid}h3,summary{break-after:avoid}table{font-size:9pt}details{display:block}article{overflow:visible}p{orphans:2;widows:2}}
+</style>
+<header><b>ZANT　/　6.92　 经济条件与决策研究台</b><a target="_blank" rel="noopener" href="?multi">多维取证</a><a target="_blank" rel="noopener" href="?binary">二元动态版</a><a target="_blank" rel="noopener" href="?policy">多阶段决策</a><button id="save">保存复算包</button><button id="print">打印报告</button></header>
+<main><aside><b>合成业务 · 研究副本</b><select id="samples"></select><button id="new">载入示例并新建</button><button id="demo" class="primary">一键连续演示</button>
+<small>演示从应收案例起点撤回银行，再恢复银行。变量边界固定，只有有效的结构化条件参与计算。</small>
+<details><summary>自定义业务与假设</summary><div id="fields"></div><button class="primary" id="create">按编辑区新建 · 独立起点</button></details>
+<label>历史快照与分支</label><select id="hist"></select><button id="copy">复制初始声明到编辑区</button>
+<small>在历史快照上回答将创建分支。最多 30 版，关闭网页前保存。下方仅接受本版 JSON，全部复算一致后替换。</small>
+<input type="file" id="load" accept=".json"><button id="check">复算全部版本</button><p id="status" role="alert">正在加载…</p>
+</aside><article><div id="out"></div><div class="edit"><h3>限定追问</h3><input id="question" placeholder="反例 查流水 / 为什么变了 / 如果撤回 银行 / 缺什么证据"><button id="ask">追问</button></div><pre id="qa"></pre></article></main>
+<script>
+const $=id=>document.getElementById(id),out=$('out'),arr=x=>x?.length?x.join('、'):'无',mk=(p,t,s)=>{let n=document.createElement(t);n.textContent=s??'';p.append(n);return n}
+const text=s=>mk(out,'p',s),title=s=>mk(out,'h3',s),hint=s=>mk(out,'small',s)
+function table(p,h,rows){let t=mk(p,'table');[h,...rows].forEach((row,i)=>{let tr=mk(t,'tr');for(let v of row)mk(tr,i?'td':'th',Array.isArray(v)?arr(v):v)})}
+function btn(p,s,f){let el=mk(p,'button',s);el.onclick=()=>guard(f);return el}
+let examples=[],list=[],index=0,busy=false
+function status(s,err=false){$('status').textContent=s;$('status').style.background=err?'#ffe0d7':'#e1f3ec';if(err)alert(s)}
+async function guard(f){if(busy)return;busy=true;try{await f()}catch(e){status(e.message,true)}finally{busy=false}}
+async function api(info){let r=await fetch(location.pathname,{method:'POST',body:JSON.stringify({q:'经济',...info})});if(!r.ok)throw Error('请检查本机服务或输入长度');let x=await r.json();if(x.error)throw Error(x.error);return x}
+function fill(d){for(let k in d)$('f'+k).value=d[k]}
+async function push(data,events=[],parent=-1){
+if(list.length>=30)throw Error('已达到30版，请保存记录')
+let x=await api({data,events,parent,prev:parent<0?'':list[parent].sha256})
+list.push(x);index=list.length-1;show();status('已保存快照 '+(index+1)+' · 仅在页面内存')}
+function change(key,x){let v=list[index];return push(v.data,[...v.events,[key,x]],index)}
+function show(){
+$('hist').replaceChildren();list.forEach((x,j)=>mk($('hist'),'option',(j+1)+' · '+x.data.标题+' / '+x.events.length+'步').value=j);$('hist').value=index
+out.replaceChildren();$('qa').textContent=''
+let v=list[index],d=v.data,r=v.result
+hint('ZANT / 6.92　快照 '+(index+1)+(v.parent<0?' · 独立起点':' · 来自 '+(v.parent+1))+'　合成研究，不授予行动资格')
+mk(out,'h2',d.标题);text(d.说明)
+let axes=d.变量.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('|'))
+let cards=mk(out,'div');cards.className='cards'
+for(let [k,val] of [[axes[0][0],r.bounds[0]],[axes[1][0],r.bounds[1]],['共同最优',r.vertices.length?arr(r.common):'暂停']]){let c=mk(cards,'div');mk(c,'small',k);mk(c,'b',val?(k==='共同最优'?val:'['+val+']'):'冲突')}
+if(v.parent>=0)text(why())
+if(!r.vertices.length){
+text('条件冲突。无可行点，暂停解释与行动比较。').className='warn'
+text('最少冲突组（相对于固定变量边界） '+r.conflicts.map(g=>g.join(' + ')).join(' 或 '))
+text('恢复可行性最少撤回 '+r.repairs.map(g=>g.join(' + ')).join(' 或 ')+'。不能据此认定哪条有误。')
+}else{
+title('01　联合可行域与竞争解释')
+hint('横轴 '+axes[0][0]+'，纵轴 '+axes[1][0]+'。外框为声明范围，青色为满足全部有效条件的点。两列区间不能任意配对。')
+let num=s=>{let [a,b]=s.split('/');return Number(a)/Number(b||1)}
+let coords=r.vertices.map(p=>p.map((s,i)=>{let [,a,b]=axes[i],z=(num(s)-Number(a))/(Number(b)-Number(a));return i?210-190*z:30+400*z}))
+let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 460 230');svg.style.maxWidth='480px';svg.style.width='100%';out.append(svg)
+function shape(t,props){let node=document.createElementNS(svg.namespaceURI,t);for(let k in props)node.setAttribute(k,props[k]);svg.append(node)}
+shape('rect',{x:30,y:20,width:400,height:190,fill:'#eef5f8',stroke:'#8ba8b6'})
+shape('polygon',{points:coords.join(' '),fill:'#89d6c3',stroke:'#006b61','stroke-width':3})
+for(let [cx,cy] of coords)shape('circle',{cx,cy,r:4,fill:'#005850'})
+text('顶点 '+r.vertices.map(p=>'('+p.join(', ')+')').join('　'))
+table(out,['解释','适用范围','可行示例 (X, Y)'],r.mechanisms)
+hint('解释允许重叠，不假定覆盖全部情况。未被解释覆盖的可行点仍参与行动比较。')
+title('02　教学损失与决策边界')
+text('最小最大遗憾 '+arr(r.robust))
+table(out,['方案','损失区间','最大遗憾','最坏点','对照','成本余量','最优示例'],r.actions)
+hint('遗憾 = 该点本方案损失 − 该点最低损失。成本余量是单独调整本方案常数项仍保持全域最优的上限，负数表示需要降本。分数为精确值。')
+for(let [a] of r.actions)btn(out,'反例 '+a,()=>ask('反例 '+a))
+}
+title('03　逐组撤回与恢复预览')
+table(out,['条件组','试算','状态','X / Y 区间','相容解释','共同最优'],r.changes)
+for(let [key,op] of r.changes){let row=mk(out,'div');btn(row,op+' '+key,()=>change(key,op));mk(row,'span',r.groups[key].join('、')+(r.off.includes(key)?'（已撤回）':''))}
+title('04　原始声明与审计')
+text('已撤回 '+arr(r.off)+'　·　操作路径 '+(v.events.map(z=>z[1]+z[0]).join(' → ')||'起点'))
+let details=mk(out,'details');mk(details,'summary','原始输入与摘要');mk(details,'pre',Object.entries(d).map(([k,s])=>k+'　'+s).join('\n')+'\nSHA-256 '+v.sha256)
+hint('条件仅按声明计算，不验证凭证真实性。追问只读，不进入复算包。')
+}
+function why(){
+let v=list[index];if(v.parent<0)return '独立起点，暂无上一步。'
+let a=list[v.parent].result,b=v.result,[k,op]=v.events.at(-1)
+return op+k+' 后，范围从 '+arr(a.bounds)+' 变为 '+arr(b.bounds)+'，共同最优从 '+arr(a.common)+' 变为 '+arr(b.common)+'。'}
+function ask(q){
+let r=list[index].result,ans=''
+if(q==='为什么变了')ans=why()
+if(q==='缺什么证据')ans=r.vertices.length?'可先核查影响共同最优的组 '+arr(r.changes.filter(z=>z[2]==='冲突'||JSON.stringify(z[5])!==JSON.stringify(r.common)).map(z=>z[0]))+'。仅表示敏感性。':'核对冲突组 '+r.conflicts.map(x=>x.join('+')).join(' 或 ')
+for(let [k,op,s,b,h,c] of r.changes)if(q==='如果'+op+' '+k)ans=s+'，区间 '+arr(b)+'，相容 '+arr(h)+'，共同最优 '+arr(c)
+for(let [a,,g,p,j] of r.actions)if(q==='反例 '+a)ans=g==='0'?'声明可行域内没有严格更优的反例。':'在 ('+p+')，'+j+' 比 '+a+' 少损失 '+g+'。'
+$('qa').textContent=q+'\n'+(ans||'请核对名称或输入支持的指令。')+'\n'+$('qa').textContent;$('qa').scrollIntoView({block:'nearest'})}
+$('ask').onclick=()=>ask($('question').value.trim())
+
+$('question').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ask').onclick()}
+$('hist').onchange=()=>{if(busy)return;index=+$('hist').value;show()}
+$('new').onclick=()=>guard(async()=>{let d=examples[+$('samples').value];fill(d);await push(d)})
+$('create').onclick=()=>guard(()=>push(Object.fromEntries(Object.keys(examples[0]).map(k=>[k,$('f'+k).value]))))
+$('copy').onclick=()=>{fill(list[index].data);status('已复制，修改后需按编辑区新建')}
+$('demo').onclick=()=>guard(async()=>{if(list.length>27)throw Error('需3个位置');fill(examples[0]);await push(examples[0]);await change('银行','撤回');await change('银行','恢复')})
+$('print').onclick=()=>{document.querySelectorAll('article details').forEach(x=>x.open=true);window.print()}
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(list)]));a.download='ZANT_ECON_REPLAY.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(t=>[t,v[t]])):v)
+async function verify(l){
+if(!Array.isArray(l)||!l.length||l.length>30)throw Error('版本数无效')
+let verified=[]
+for(let v of l){let {data,events,parent}=v,p=verified[parent]
+if(!Number.isInteger(parent)||(parent===-1?events.length!==0:!p||canon(data)!==canon(p.data)||events.length!==p.events.length+1||canon(events.slice(0,-1))!==canon(p.events)))throw Error('分支链异常')
+let x=await api({data,events,parent,prev:p?.sha256||''})
+if(canon(v)!==canon(x))throw Error('第 '+(verified.length+1)+' 版复算不符，原历史未变')
+verified.push(x)}
+status('逐版复算一致 '+l.length+' 版。未验证签发身份。');return verified}
+$('check').onclick=()=>guard(()=>verify(list))
+$('load').onchange=()=>guard(async()=>{let f=$('load').files[0];if(!f)return;if(f.size>8000000)throw Error('文件过大')
+let l=await verify(JSON.parse(await f.text()));if(!confirm('复算通过，替换本页全部历史？'))return
+list=l;index=l.length-1;fill(l[index].data);show()})
+guard(async()=>{examples=await api({});examples.forEach((d,i)=>mk($('samples'),'option',d.标题).value=i);$('samples').value=0
+for(let k in examples[0]){let p=$('fields');mk(p,'label',k);let h={变量:'两行 X、Y。名称|下限|上限',条件:'编号|组|描述|a|b|下限|上限。约束 aX+bY；同组联动',解释:'名称|a|b|下限|上限。只用于比较，不收缩可行域',方案:'名称|a|b|c。损失 aX+bY+c 越小越好',说明:'文字仅做说明，数值变化需同步修改下方条件'}[k];if(h)mk(p,'small',h)
+let x=mk(p,k==='标题'?'input':'textarea');x.id='f'+k;x.rows=4}
+fill(examples[0]);await push(examples[0])})
+</script></html>

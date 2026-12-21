@@ -1,3 +1,5 @@
+> **v6.92 CPU research branch** · [Run the offline policy workbench](research/v6.92/cpu-policy/README.md) · [中文启动说明](research/v6.92/cpu-policy/README_CN.md) · Synthetic examples only. The earlier repository overview follows below.
+
 # Zant-LLM v1.6-runtime-observability-and-operator-dashboard
 
 Zant-LLM v1.6 enters the **runtime observability and operator dashboard** stage.
