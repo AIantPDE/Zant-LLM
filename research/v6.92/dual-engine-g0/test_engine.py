@@ -1,5 +1,5 @@
 import unittest
-from engine import cpu_compute, compare, synthetic_input, validate, AuditError if False else cpu_compute
+from engine import cpu_compute, compare, synthetic_input
 
 class DualEngineTests(unittest.TestCase):
     def test_cpu_reference_known_case(self):
@@ -11,9 +11,7 @@ class DualEngineTests(unittest.TestCase):
         self.assertEqual(result["within_budget"], [True, False])
 
     def test_synthetic_repeatability(self):
-        a = synthetic_input(100, 8)
-        b = synthetic_input(100, 8)
-        self.assertEqual(a, b)
+        self.assertEqual(synthetic_input(100, 8), synthetic_input(100, 8))
 
     def test_invalid_rectangular_matrix_rejected(self):
         with self.assertRaises(ValueError):
