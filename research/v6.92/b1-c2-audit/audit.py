@@ -83,12 +83,15 @@ def audit(payload: dict) -> dict:
         if sid is not None:
             if not isinstance(sid, str) or not sid.strip():
                 raise AuditError(f"{rid}.source_id must be a non-empty string")
-            source_to_upstreams[sid].update(rec.get("upstream_ids", []))
             alias = rec.get("alias_of")
             if alias:
-                if not isinstance(alias, str):
-                    raise AuditError(f"{rid}.alias_of must be a string")
+                if not isinstance(alias, str) or not alias.strip():
+                    raise AuditError(f"{rid}.alias_of must be a non-empty string")
                 source_aliases.append((sid, alias))
+            ups = rec.get("upstream_ids", [])
+            if not isinstance(ups, list) or any(not isinstance(x, str) or not x for x in ups):
+                raise AuditError(f"{rid}.upstream_ids must be an array of non-empty strings")
+            source_to_upstreams[sid].update(ups)
         ups = rec.get("upstream_ids", [])
         if not isinstance(ups, list) or any(not isinstance(x, str) or not x for x in ups):
             raise AuditError(f"{rid}.upstream_ids must be an array of non-empty strings")
@@ -126,6 +129,10 @@ def audit(payload: dict) -> dict:
         for other in owners[1:]:
             dsu.union(owners[0], other)
     for sid, alias in source_aliases:
+        # Keep alias-only targets in the component so a one-sided alias
+        # cannot be misreported as an independent singleton.
+        dsu.add(alias)
+        source_to_upstreams.setdefault(alias, set())
         dsu.union(sid, alias)
 
     components = defaultdict(set)
