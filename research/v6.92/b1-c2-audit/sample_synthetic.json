@@ -1,0 +1,62 @@
+{
+  "budget_total": 10,
+  "question_cap": 2,
+  "records": [
+    {
+      "record_id": "SYN-001",
+      "event_type": "report",
+      "source_id": "SRC-A",
+      "upstream_ids": [
+        "ROOT-X"
+      ],
+      "cost": 2,
+      "question_count": 1,
+      "original_action": "HOLD",
+      "consensus_action": "HOLD",
+      "stop_reason": "evidence_unresolved"
+    },
+    {
+      "record_id": "SYN-002",
+      "event_type": "report",
+      "source_id": "SRC-B",
+      "upstream_ids": [
+        "ROOT-X"
+      ],
+      "cost": 1,
+      "question_count": 0,
+      "original_action": "HOLD",
+      "consensus_action": "PROCEED",
+      "stop_reason": "mechanism_unknown"
+    },
+    {
+      "record_id": "SYN-003",
+      "event_type": "withdrawal",
+      "source_id": "SRC-C",
+      "alias_of": "SRC-A",
+      "upstream_ids": [
+        "ROOT-Y"
+      ],
+      "cost": 0,
+      "question_count": 0
+    },
+    {
+      "record_id": "SYN-004",
+      "event_type": "refusal",
+      "source_id": "SRC-D",
+      "upstream_ids": [
+        "ROOT-Z"
+      ],
+      "cost": 0,
+      "question_count": 1
+    },
+    {
+      "record_id": "SYN-005",
+      "event_type": "action",
+      "cost": 3,
+      "question_count": 0,
+      "original_action": "HOLD",
+      "consensus_action": "PROCEED",
+      "stop_reason": "no_incremental_value"
+    }
+  ]
+}

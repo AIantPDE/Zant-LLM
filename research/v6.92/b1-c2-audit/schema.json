@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZANT B1/C2 normalized synthetic ledger input",
+  "type": "object",
+  "required": [
+    "budget_total",
+    "question_cap",
+    "records"
+  ],
+  "properties": {
+    "budget_total": {
+      "type": "number",
+      "minimum": 0
+    },
+    "question_cap": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "record_id",
+          "event_type"
+        ],
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "event_type": {
+            "enum": [
+              "report",
+              "refusal",
+              "false_positive",
+              "withdrawal",
+              "query",
+              "action",
+              "mechanism_unknown",
+              "stop"
+            ]
+          },
+          "source_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alias_of": {
+            "type": "string"
+          },
+          "upstream_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "cost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "question_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "original_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consensus_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": false
+}
